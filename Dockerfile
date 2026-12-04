@@ -35,6 +35,7 @@ RUN yarn install --frozen-lockfile --production
 # Runtime image
 FROM node:${NODE_VERSION}-bookworm-slim
 WORKDIR /app
+# PORT is the port the web server listens on; docker-compose.yml publishes it on the host
 ENV NODE_ENV=production \
     PORT=3000 \
     DATA_DIR=/app/data
@@ -45,5 +46,7 @@ COPY app/package.json ./
 COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 EXPOSE 3000
+# The script prepares the data volume and then runs CMD as the `node` user
 ENTRYPOINT ["entrypoint.sh"]
-CMD ["node", "build"]
+# Start the web server that serves the build output (adapter-node's entry point)
+CMD ["node", "build/index.js"]
