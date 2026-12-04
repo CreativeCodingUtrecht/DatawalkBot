@@ -1,0 +1,24 @@
+name: datawalkbot
+
+services:
+  app:
+    image: ${DATAWALKBOT_IMAGE:-ghcr.io/creativecodingutrecht/datawalkbot:latest}
+    # Also allows building the image locally with `docker compose build`
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      # Public URL of the app; the bot uses it to build the links it sends
+      ORIGIN: ${ORIGIN}
+      # Both are stored on the `data` volume below
+      SQLITE_DATABASE_FILE: /app/data/db/Datawalk.db
+      DATA_MEDIA_ROOT: /app/data/media
+      BODY_SIZE_LIMIT: "Infinity"
+    volumes:
+      # Replaces the repository's data/ folder
+      - data:/app/data
+
+volumes:
+  data:
