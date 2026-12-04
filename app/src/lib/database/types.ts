@@ -5,6 +5,7 @@ export interface Database {
 	participant: ParticipantTable;
 	trackpoint: TrackPointTable;
 	datapoint: DataPointTable;
+	birddetection: BirdDetectionTable;
 }
 
 export interface DatawalkTable {
@@ -14,6 +15,10 @@ export interface DatawalkTable {
 	uuid: Generated<string>;
 	code: Generated<string>;
 	status: Generated<"active" | "archived">;
+	birdweather: number | null;
+	locale: Generated<string>;
+	begin_at: Date | null;	
+	end_at: Date | null;
 }
 
 export type Datawalk = Selectable<DatawalkTable>;
@@ -47,7 +52,7 @@ export type ParticipantUpdate = Updateable<ParticipantTable>;
 export type ParticipantWithData = Participant & {
 	trackpoints: TrackPoint[];
 	datapoints: DataPointWithCoordinates[];
-
+}
 
 export interface TrackPointTable {
 	id: Generated<number>;
@@ -85,3 +90,29 @@ export type DataPointWithCoordinates = DataPoint & {
 	latitude: number;
 	longitude: number;
 }
+
+export interface BirdDetectionTable { 
+	id: Generated<number>;
+	created_at: Generated<Date>;
+	notified_at: Date | null;
+	detected_at: Date | null;
+	datawalk_id: number;
+	station_id: number;
+	species_id: number;
+    confidence: number;
+    probability: number;
+    score: number;
+    certainty: string;
+    algorithm: string;
+    lat: number;
+    lon: number;
+    commonName: string;
+    scientificName: string;
+    imageUrl: string;
+    thumbnailUrl: string;
+    soundscapeUrl: string;
+}
+
+export type BirdDetection = Selectable<BirdDetectionTable>;
+export type NewBirdDetection = Insertable<BirdDetectionTable>;
+export type BirdDetectionUpdate = Updateable<BirdDetectionTable>;

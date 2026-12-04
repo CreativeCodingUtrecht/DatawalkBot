@@ -14,6 +14,11 @@ if (!BOT_TOKEN) {
 	throw new Error("BOT_TOKEN is not set");
 }
 
+const URL_BASE = env.ORIGIN;
+if (!URL_BASE) {
+	throw new Error("URL_BASE can not be set by ORIGIN");
+}
+
 export const bot = new TelegramBot(BOT_TOKEN);
 const locationQueue: any = {};
 
@@ -59,6 +64,17 @@ bot.onText(/\/join/, async (msg: Message) => {
 	}
 });
 
+bot.onText(/\/disconnect/, async (msg: Message) => {
+	if (isPrivateMessage(msg)) {
+		await handleDisconnect(msg);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only disconnect users from a Datawalk in a private chat."
+		);
+	}
+});
+
 bot.onText(/\/name/, async (msg: Message) => {
 	if (isPrivateMessage(msg)) {
 		await handleName(msg);
@@ -70,6 +86,17 @@ bot.onText(/\/name/, async (msg: Message) => {
 	}
 });
 
+bot.onText(/\/locale/, async (msg: Message) => {
+	if (isPrivateMessage(msg)) {
+		await handleLocale(msg);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only change the locale of an existing Datawalk in a private chat."
+		);
+	}
+});
+
 bot.onText(/\/list/, async (msg: Message) => {
 	if (isPrivateMessage(msg)) {
 		await handleList(msg);
@@ -77,6 +104,28 @@ bot.onText(/\/list/, async (msg: Message) => {
 		await bot.sendMessage(
 			msg.chat.id,
 			"Sorry, you can only retrieve active Datawalks in a private chat."
+		);
+	}
+});
+
+bot.onText(/\/begin/, async (msg: Message) => {
+	if (isPrivateMessage(msg)) {
+		await handleBegin(msg);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only mark the beginning of a Datawalks in a private chat."
+		);
+	}
+});
+
+bot.onText(/\/end/, async (msg: Message) => {
+	if (isPrivateMessage(msg)) {
+		await handleEnd(msg);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only mark the end of a Datawalks in a private chat."
 		);
 	}
 });
@@ -104,7 +153,10 @@ bot.onText(/\/archive/, async (msg: Message) => {
 	if (isPrivateMessage(msg)) {
 		await handleArchive(msg);
 	} else {
-		await bot.sendMessage(msg.chat.id, "Sorry, you can only archive and unarchive a Datawalk in a private chat.");
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only archive and unarchive a Datawalk in a private chat."
+		);
 	}
 });
 
@@ -112,32 +164,46 @@ bot.onText(/\/notify/, async (msg: Message) => {
 	if (isPrivateMessage(msg)) {
 		await handleNotify(msg);
 	} else {
-		await bot.sendMessage(msg.chat.id, "Sorry, you can only notify participants of a Datawalk in a private chat.");
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only notify participants of a Datawalk in a private chat."
+		);
+	}
+});
+
+bot.onText(/\/birdweather/, async (msg: Message) => {
+	if (isPrivateMessage(msg)) {
+		await handleBirdWeather(msg);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			"Sorry, you can only notify participants of a Datawalk in a private chat."
+		);
 	}
 });
 
 bot.on("text", async (msg: Message) => {
 	if (isPrivateMessage(msg)) {
 		await handleText(msg);
-	} 	
+	}
 });
 
-const handleText = async (msg: Message) => {	
+const handleText = async (msg: Message) => {
 	if (msg.text?.startsWith("/")) {
 		// This is a command, ignore it
 		return;
 	}
 
-	console.log("Handling text message")
+	console.log("Handling text message");
 
 	const participant: Participant | undefined = await findOrCreateParticipant(msg);
 	if (!participant) {
-		console.error("Unable to find participant data")
-		return;		
-	}	
-	
+		console.error("Unable to find participant data");
+		return;
+	}
+
 	if (!participant.current_datawalk_id) {
-		// Try using the received message as a code to join a datawalk 
+		// Try using the received message as a code to join a datawalk
 		const code = msg.text?.split(" ")[0].trim().toUpperCase();
 
 		const datawalk = await DatawalkRepository.findByCode(code);
@@ -153,9 +219,9 @@ const handleText = async (msg: Message) => {
 		}
 	} else {
 		// Try to store the text message as a data point
-		storeTextOnlyDataPoint(msg);		
+		storeTextOnlyDataPoint(msg);
 	}
-}
+};
 
 const handleStart = async (msg: Message) => {
 	const participant: Participant | undefined = await findOrCreateParticipant(msg);
@@ -171,19 +237,13 @@ const handleStart = async (msg: Message) => {
 		return;
 	}
 
-	await bot.sendMessage(
-		msg.chat.id,
-		`Hi there, I'm Datawalk Bot 👋`,
-		{ parse_mode: "HTML" }
-	);
+	await bot.sendMessage(msg.chat.id, `Hi there, I'm Datawalk Bot 👋`, { parse_mode: "HTML" });
 
 	await bot.sendMessage(
 		msg.chat.id,
 		`I will help you collect data such as photos, videos, and audio during your Datawalk. Let me know when you want to create a new Datawalk using /create or join an existing Datawalk using /join!`,
 		{ parse_mode: "HTML" }
 	);
-
-	
 };
 
 const handleCreate = async (msg: Message) => {
@@ -251,6 +311,39 @@ const handleList = async (msg: Message) => {
 	}
 };
 
+const handleLocale = async (msg: Message) => {
+	const locale = msg.text?.replace("/locale", "").trim().toLowerCase();
+	if (!locale || locale === "" || locale.length != 2) {
+		await bot.sendMessage(msg.chat.id, `Please provide me with a valid locale for the Datawalk`, {
+			parse_mode: "HTML"
+		});
+		return;
+	}
+
+	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
+
+	if (participant?.current_datawalk_id) {
+		const datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
+		datawalk.locale = locale;
+		await DatawalkRepository.update(datawalk.id, datawalk);
+
+		await bot.sendMessage(
+			msg.chat.id,
+			`Okay, I've set the locale of the Datawalk to <b>${datawalk?.locale}</b>!`,
+			{ parse_mode: "HTML" }
+		);
+	} else {
+		await bot.sendMessage(
+			msg.chat.id,
+			`You are currently not participating in a Datawalk. Please join the Datawalk you want to change its locale!`,
+			{
+				parse_mode: "HTML"
+			}
+		);
+	}
+};
+
+
 const handleName = async (msg: Message) => {
 	const name = msg.text?.replace("/name", "").trim();
 	if (!name || name === "") {
@@ -289,9 +382,96 @@ const handleStatus = async (msg: Message) => {
 	if (participant && participant.current_datawalk_id) {
 		const datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
 		if (datawalk) {
+			let message = `You are participating in Datawalk with code <b><a href="${URL_BASE}/datawalk/${datawalk.code}">${datawalk.code}</a></b>\n`;
+
+			// Retrieve list of participants and contributors 
+
+			// Add BirdWeather station details
+			if (datawalk.birdweather) {
+				message += `\n🪶 This Datawalk is listening to BirdWeather station <b>${datawalk.birdweather}</b>.\n`;
+			}
+
 			await bot.sendMessage(
 				msg.chat.id,
-				`You are participating in Datawalk with code <b>${datawalk.code}</b>`,
+				message,
+				{ parse_mode: "HTML" }
+			);
+			return;
+		}
+	}
+
+	await bot.sendMessage(msg.chat.id, `You are currently not participating in a Datawalk`, {
+		parse_mode: "HTML"
+	});
+};
+
+const handleBegin = async (msg: Message) => {
+	const timestamp = msg.text?.replace("/begin", "").trim();
+
+	let beginDate;
+
+	if (timestamp && timestamp.length > 0) {
+		beginDate = new Date(timestamp);
+		if (isNaN(beginDate.getTime())) {
+			await bot.sendMessage(msg.chat.id, `The timestamp your provided is not valid.`, {
+				parse_mode: "HTML"
+			});
+			return;
+		}
+
+		console.log("Timestamp:", beginDate);
+	}
+
+	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
+
+	if (participant && participant.current_datawalk_id) {
+		let datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
+
+		if (datawalk) {
+			datawalk = await DatawalkRepository.beginDatawalk(datawalk.id, beginDate?.toISOString());
+
+			await bot.sendMessage(
+				msg.chat.id,
+				`Thanks for marking the beginning of Datawalk with code <b>${datawalk.code}</b>`,
+				{ parse_mode: "HTML" }
+			);
+			return;
+		}
+	}
+
+	await bot.sendMessage(msg.chat.id, `You are currently not participating in a Datawalk`, {
+		parse_mode: "HTML"
+	});
+};
+
+const handleEnd = async (msg: Message) => {
+	const timestamp = msg.text?.replace("/end", "").trim();
+
+	let endDate;
+
+	if (timestamp && timestamp.length > 0) {
+		endDate = new Date(timestamp);
+		if (isNaN(endDate.getTime())) {
+			await bot.sendMessage(msg.chat.id, `The timestamp your provided is not valid.`, {
+				parse_mode: "HTML"
+			});
+			return;
+		}
+
+		console.log("Timestamp:", endDate);
+	}
+
+	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
+
+	if (participant && participant.current_datawalk_id) {
+		let datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
+
+		if (datawalk) {
+			datawalk = await DatawalkRepository.endDatawalk(datawalk.id, endDate?.toISOString());
+
+			await bot.sendMessage(
+				msg.chat.id,
+				`Thanks for marking the ending of Datawalk with code <b>${datawalk.code}</b>`,
 				{ parse_mode: "HTML" }
 			);
 			return;
@@ -316,6 +496,72 @@ const handleLeave = async (msg: Message) => {
 			`You are no longer participating in Datawalk with code <b>${datawalk?.code}</b>`,
 			{ parse_mode: "HTML" }
 		);
+	} else {
+		await bot.sendMessage(msg.chat.id, `You are currently not participating in a Datawalk`, {
+			parse_mode: "HTML"
+		});
+	}
+};
+
+const handleDisconnect = async (msg: Message) => {
+	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
+
+	if (participant?.current_datawalk_id) {
+		const datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
+
+		const name = msg.text?.replace("/disconnect", "").trim();
+		if (!name || name === "") {
+			await bot.sendMessage(
+				msg.chat.id,
+				`Please provide me the name of the Datawalk participant to disconnect (e.g. <b>John</b>).`,
+				{ parse_mode: "HTML" }
+			);
+			return;
+		}
+
+		if (name === "*") {
+			// Disconnect all participants
+			const participantsDisconnect = await ParticipantRepository.find({
+				current_datawalk_id: participant.current_datawalk_id
+			});
+			const names = [];
+
+			for (let participantDisconnect of participantsDisconnect) {
+				names.push(participantDisconnect.first_name);
+
+				participantDisconnect.current_datawalk_id = null;
+				await ParticipantRepository.update(participantDisconnect.id, participantDisconnect);
+			}
+
+			await bot.sendMessage(
+				msg.chat.id,
+				`<b>${names.join(", ")}</b> are no longer participating in Datawalk with code <b>${datawalk?.code}</b>`,
+				{ parse_mode: "HTML" }
+			);
+		} else {
+			// Disconnect participant by name
+			const participantDisconnect = await ParticipantRepository.findByFirstNameAndDatawalk(
+				name,
+				participant.current_datawalk_id
+			);
+
+			if (!participantDisconnect) {
+				await bot.sendMessage(
+					msg.chat.id,
+					`I did not find anyone by the name <b>${name}</b> that is participating in this Datawalk.`,
+					{ parse_mode: "HTML" }
+				);
+				return;
+			}
+
+			participantDisconnect.current_datawalk_id = null;
+			await ParticipantRepository.update(participantDisconnect.id, participantDisconnect);
+			await bot.sendMessage(
+				msg.chat.id,
+				`${participantDisconnect.first_name} is no longer participating in Datawalk with code <b>${datawalk?.code}</b>`,
+				{ parse_mode: "HTML" }
+			);
+		}
 	} else {
 		await bot.sendMessage(msg.chat.id, `You are currently not participating in a Datawalk`, {
 			parse_mode: "HTML"
@@ -368,7 +614,9 @@ const handleNotify = async (msg: Message) => {
 	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
 
 	if (participant && participant.current_datawalk_id) {
-		const participants = await ParticipantRepository.find({current_datawalk_id : participant.current_datawalk_id});
+		const participants = await ParticipantRepository.find({
+			current_datawalk_id: participant.current_datawalk_id
+		});
 
 		for (const participant of participants) {
 			await bot.sendMessage(
@@ -383,6 +631,64 @@ const handleNotify = async (msg: Message) => {
 			`Sorry, unable to send notification to participants of the Datawalk. Please join a Datawalk first.`,
 			{ parse_mode: "HTML" }
 		);
+	}
+};
+
+const handleBirdWeather = async (msg: Message) => {
+	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
+
+	if (participant?.current_datawalk_id) {
+		const station = msg.text?.replace("/birdweather", "").trim();
+
+		const datawalk = await DatawalkRepository.findById(participant.current_datawalk_id);
+
+		if (!datawalk) {
+			await bot.sendMessage(
+				msg.chat.id,
+				`Sorry, I was unable to retrieve information of the Datawalk you're currently participating.`,
+				{ parse_mode: "HTML" }
+			);
+			return;
+		}
+
+		if (!station || station === "") {
+			// Unsubscribe from any BirdWeather station
+
+			datawalk.birdweather = null;
+			await DatawalkRepository.update(datawalk.id, datawalk);
+
+			await bot.sendMessage(
+				msg.chat.id,
+				`🪶 Datawalk <b>${datawalk.name}</b> with code <b>${datawalk.code}</b> is no longer listening to any BirdWeather stations.`,
+				{
+					parse_mode: "HTML"
+				}
+			);
+			return;
+		} else {
+			// Subscribe to BirdWeather station with provided station ID (e.g. 17003)
+
+			if (isNaN(+station)) {
+				await bot.sendMessage(
+					msg.chat.id,
+					`Please provide me with the numeric BirdWeather station ID (e.g. 17003) to listen to.`,
+					{ parse_mode: "HTML" }
+				);
+				return;
+			}
+
+			datawalk.birdweather = Number(station);
+			await DatawalkRepository.update(datawalk.id, datawalk);
+
+			await bot.sendMessage(msg.chat.id,`🪶 Datawalk <b>${datawalk.name}</b> with code <b>${datawalk.code}</b> is now listening to BirdWeather station <b>${station}</b>.`, {
+				parse_mode: "HTML"}
+			);
+			return;
+		}
+	} else {
+		await bot.sendMessage(msg.chat.id, `You are currently not participating in a Datawalk`, {
+			parse_mode: "HTML"
+		});
 	}
 };
 
@@ -415,9 +721,13 @@ bot.on("location", async (msg: Message) => {
 	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
 
 	if (!participant || !participant.current_datawalk_id) {
-		await bot.sendMessage(msg.chat.id, `Sorry, I was not able to store the location you sent. Please join a Datawalk first!`, {
-			parse_mode: "HTML"
-		});
+		await bot.sendMessage(
+			msg.chat.id,
+			`Sorry, I was not able to store the location you sent. Please join a Datawalk first!`,
+			{
+				parse_mode: "HTML"
+			}
+		);
 		return;
 	}
 
@@ -449,7 +759,7 @@ bot.on("edited_message", async (msg: Message) => {
 	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
 	const datawalk = await DatawalkRepository.findById(participant?.current_datawalk_id);
 
-	if (datawalk) {
+	if (datawalk && location) {
 		const trackpoint = await TrackPointRepository.create({
 			latitude: location.latitude,
 			longitude: location.longitude,
@@ -466,7 +776,8 @@ bot.on("edited_message", async (msg: Message) => {
 			orphan.trackpoint_id = trackpoint?.id;
 			await DataPointRepository.update(orphan.id, orphan);
 		}
-
+	} else {
+		console.log("Ignoring update message, it does not contain coordinates");
 	}
 });
 
@@ -515,13 +826,9 @@ const storeTextOnlyDataPoint = async (msg: Message) => {
 	const participant = await ParticipantRepository.findByChatId(msg.chat.id);
 
 	if (!participant || !participant.current_datawalk_id) {
-		await bot.sendMessage(
-			msg.chat.id,
-			`Sorry, I was not able to store the text you sent.`,
-			{
-				parse_mode: "HTML"
-			}
-		);
+		await bot.sendMessage(msg.chat.id, `Sorry, I was not able to store the text you sent.`, {
+			parse_mode: "HTML"
+		});
 
 		return;
 	}
@@ -542,7 +849,7 @@ const storeTextOnlyDataPoint = async (msg: Message) => {
 		photoMessageId: msg.message_id,
 		locationExpected: true
 	};
-}
+};
 
 const storeDataPoint = async (msg: Message, file_id: string, media_type: string) => {
 	if (!file_id) {
@@ -585,7 +892,7 @@ const storeDataPoint = async (msg: Message, file_id: string, media_type: string)
 
 	// Download media
 	const download_path = await bot.downloadFile(file_id, DATA_MEDIA_ROOT);
-	const filename = download_path.split("/").pop();	
+	const filename = download_path.split("/").pop();
 	const extension = filename.split(".").pop() || "";
 
 	const mime_type = mime.lookup(extension) || "application/octet-stream";
